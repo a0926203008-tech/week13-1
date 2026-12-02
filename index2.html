@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>冷鏈與散裝港口物流效率分析儀表板 (ex.xlsx 練習版)</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b132b;
+      --card: #1c2541;
+      --card-border: #3a506b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #5bc0be;
+      --accent: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft JhengHei", "Segoe UI", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.6; padding: 20px;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      padding-bottom: 16px; border-bottom: 1px solid var(--card-border); margin-bottom: 20px;
+    }
+    header h1 { font-size: 1.55rem; color: var(--primary); }
+    header p { color: var(--muted); font-size: 0.9rem; }
+    .upload-box {
+      background: var(--card); border: 2px dashed var(--primary); border-radius: 12px;
+      padding: 20px; text-align: center; margin-bottom: 20px;
+    }
+    .btn {
+      background: var(--primary); color: #0b132b; border: none; padding: 8px 16px;
+      border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.9rem; margin: 4px;
+    }
+    .btn-secondary { background: #3a506b; color: var(--text); }
+    .grid { display: grid; gap: 16px; margin-bottom: 20px; }
+    .grid-4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .grid-2 { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+    .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 16px; }
+    .card h2 { font-size: 1.05rem; color: var(--primary); margin-bottom: 12px; }
+    .kpi-title { font-size: 0.85rem; color: var(--muted); }
+    .kpi-value { font-size: 1.65rem; font-weight: bold; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+    .control-group { display: flex; flex-direction: column; min-width: 180px; flex: 1; }
+    .control-group label { font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+    select, input[type="range"] {
+      background: #0b132b; color: var(--text); border: 1px solid var(--card-border);
+      border-radius: 6px; padding: 6px 10px; font-family: inherit;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: bold; margin-right: 6px;
+    }
+    .badge-ok { background: rgba(52,211,153,0.2); color: var(--accent); }
+    .badge-warn { background: rgba(251,191,36,0.2); color: var(--warn); }
+    .badge-danger { background: rgba(248,113,113,0.2); color: var(--danger); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--card-border); text-align: left; }
+    th { color: var(--primary); background: #0b132b; position: sticky; top: 0; }
+    .table-wrap { max-height: 320px; overflow-y: auto; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>❄️ 冷鏈與散裝港口物流效率分析儀表板 (練習版)</h1>
+        <p>專為 ex.xlsx 設計：解析貨主合約、碼頭裝卸效率、艙溫異常與通關耗時</p>
+      </div>
+      <div>
+        <button class="btn" onclick="loadSample()">載入練習檔 ex.xlsx</button>
+        <a href="index.htm" class="btn btn-secondary" style="text-decoration:none;">返回主範例 (index.htm)</a>
+      </div>
+    </header>
+
+    <div class="upload-box">
+      <p style="margin-bottom:8px;">📂 請選擇 <strong>ex.xlsx</strong> 練習檔進行上傳與分析</p>
+      <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" />
+      <button class="btn" onclick="document.getElementById('fileInput').click()">選擇 ex.xlsx 檔案</button>
+      <span id="fileName" style="margin-left:10px; color:var(--muted);">尚未載入檔案</span>
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <div class="card" style="border-left:4px solid var(--accent); margin-bottom:20px;">
+        <h2>🤖 AI 資料健檢與冷鏈風險建議</h2>
+        <div id="aiInsights"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <h2>🎛️ 練習儀表板參數調控</h2>
+        <div class="controls">
+          <div class="control-group">
+            <label for="portFilter">港口碼頭篩選</label>
+            <select id="portFilter" onchange="updateDashboard()"><option value="ALL">全部碼頭</option></select>
+          </div>
+          <div class="control-group">
+            <label for="cargoFilter">貨物類別篩選</label>
+            <select id="cargoFilter" onchange="updateDashboard()"><option value="ALL">全部貨物</option></select>
+          </div>
+          <div class="control-group">
+            <label for="customsTh">通關耗時警示門檻：<span id="customsVal">10</span> 小時</label>
+            <input type="range" id="customsTh" min="4" max="18" step="1" value="10" oninput="updateDashboard()" />
+          </div>
+          <div class="control-group">
+            <label for="tempTh">艙溫異常容忍上限：<span id="tempVal">0</span> 次</label>
+            <input type="range" id="tempTh" min="0" max="3" step="1" value="0" oninput="updateDashboard()" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-4">
+        <div class="card"><div class="kpi-title">託運單總數</div><div class="kpi-value" id="kpiOrders">0</div></div>
+        <div class="card"><div class="kpi-title">總貨櫃量 (TEU)</div><div class="kpi-value" id="kpiTeu" style="color:var(--primary)">0</div></div>
+        <div class="card"><div class="kpi-title">平均通關耗時</div><div class="kpi-value" id="kpiCustoms" style="color:var(--warn)">0 小時</div></div>
+        <div class="card"><div class="kpi-title">總運費收入 (NTD)</div><div class="kpi-value" id="kpiRev" style="color:var(--accent)">$0</div></div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <h2>🏗️ 各碼頭平均通關耗時 (小時)</h2>
+          <canvas id="termChart"></canvas>
+        </div>
+        <div class="card">
+          <h2>📦 各貨物類別運費收入占比 (NTD)</h2>
+          <canvas id="cargoChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>📋 託運單冷鏈與通關明細</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>託運單號</th><th>客戶名稱</th><th>港口碼頭</th><th>貨物類別</th>
+                <th>櫃量(TEU)</th><th>艙溫異常</th><th>通關耗時(hr)</th><th>運費(NTD)</th><th>風險判讀</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let joinedOrders = [];
+    let termChartInst = null, cargoChartInst = null;
+
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      if (!e.target.files.length) return;
+      const f = e.target.files[0];
+      document.getElementById("fileName").textContent = "已載入：" + f.name;
+      const reader = new FileReader();
+      reader.onload = (ev) => parseWorkbook(new Uint8Array(ev.target.result));
+      reader.readAsArrayBuffer(f);
+    });
+
+    async function loadSample() {
+      try {
+        const res = await fetch("ex.xlsx");
+        if (!res.ok) throw new Error("無法讀取 ex.xlsx，請確認是否透過本機伺服器啟動");
+        const buf = await res.arrayBuffer();
+        document.getElementById("fileName").textContent = "已載入：ex.xlsx (練習檔)";
+        parseWorkbook(new Uint8Array(buf));
+      } catch (err) { alert(err.message); }
+    }
+
+    function parseWorkbook(uint8) {
+      const wb = XLSX.read(uint8, { type: "array" });
+      const getSheet = (n) => wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n]) : [];
+      const custs = Object.fromEntries(getSheet("貨主與客戶").map(c => [c["客戶編號"], c]));
+      const terms = Object.fromEntries(getSheet("港口碼頭資料").map(t => [t["碼頭編號"], t]));
+      const orders = getSheet("冷鏈與散裝託運單");
+
+      joinedOrders = orders.map(o => ({
+        ...o,
+        客戶名稱: (custs[o["客戶編號"]] || {})["客戶名稱"] || o["客戶編號"],
+        港口名稱: (terms[o["碼頭編號"]] || {})["港口名稱"] || o["碼頭編號"]
+      }));
+
+      const ports = [...new Set(joinedOrders.map(o => o.港口名稱))];
+      const cargos = [...new Set(joinedOrders.map(o => o["貨物類別"]))];
+      document.getElementById("portFilter").innerHTML = '<option value="ALL">全部碼頭</option>' + ports.map(p => `<option value="${p}">${p}</option>`).join("");
+      document.getElementById("cargoFilter").innerHTML = '<option value="ALL">全部貨物</option>' + cargos.map(c => `<option value="${c}">${c}</option>`).join("");
+
+      const tempAlerts = joinedOrders.filter(o => Number(o["艙溫異常次數"]) > 0).length;
+      document.getElementById("aiInsights").innerHTML = `
+        <p><span class="badge badge-ok">結構完成</span>已關聯 ${wb.SheetNames.join("、")}，共 ${joinedOrders.length} 筆託運單。</p>
+        <p><span class="badge badge-danger">冷鏈警示</span>共有 <strong>${tempAlerts}</strong> 筆託運單發生過艙溫異常，請調整「艙溫異常容忍上限」與「通關耗時警示門檻」進行篩檢。</p>
+      `;
+      document.getElementById("dashboard").classList.remove("hidden");
+      updateDashboard();
+    }
+
+    function updateDashboard() {
+      const port = document.getElementById("portFilter").value;
+      const cargo = document.getElementById("cargoFilter").value;
+      const cTh = Number(document.getElementById("customsTh").value);
+      const tTh = Number(document.getElementById("tempTh").value);
+      document.getElementById("customsVal").textContent = cTh;
+      document.getElementById("tempVal").textContent = tTh;
+
+      const filtered = joinedOrders.filter(o =>
+        (port === "ALL" || o.港口名稱 === port) &&
+        (cargo === "ALL" || o["貨物類別"] === cargo)
+      );
+
+      const teu = filtered.reduce((s, o) => s + Number(o["貨櫃數量_TEU"] || 0), 0);
+      const avgC = filtered.length ? (filtered.reduce((s, o) => s + Number(o["通關耗時_小時"] || 0), 0) / filtered.length).toFixed(1) : 0;
+      const rev = filtered.reduce((s, o) => s + Number(o["運費收入_NTD"] || 0), 0);
+
+      document.getElementById("kpiOrders").textContent = filtered.length;
+      document.getElementById("kpiTeu").textContent = teu.toLocaleString();
+      document.getElementById("kpiCustoms").textContent = avgC + " 小時";
+      document.getElementById("kpiRev").textContent = "NT$ " + rev.toLocaleString();
+
+      renderCharts(filtered);
+      document.getElementById("tableBody").innerHTML = filtered.slice(0, 50).map(o => {
+        const isRisk = Number(o["通關耗時_小時"]) > cTh || Number(o["艙溫異常次數"]) > tTh;
+        const badge = isRisk ? '<span class="badge badge-danger">異常警示</span>' : '<span class="badge badge-ok">正常</span>';
+        return `<tr>
+          <td>${o["託運單號"]}</td><td>${o.客戶名稱}</td><td>${o.港口名稱}</td><td>${o["貨物類別"]}</td>
+          <td>${o["貨櫃數量_TEU"]}</td><td>${o["艙溫異常次數"]}</td><td>${o["通關耗時_小時"]}</td>
+          <td>NT$ ${Number(o["運費收入_NTD"]).toLocaleString()}</td><td>${badge}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function renderCharts(data) {
+      const termStats = {}, cargoStats = {};
+      data.forEach(o => {
+        if (!termStats[o.港口名稱]) termStats[o.港口名稱] = { sum: 0, cnt: 0 };
+        termStats[o.港口名稱].sum += Number(o["通關耗時_小時"] || 0);
+        termStats[o.港口名稱].cnt += 1;
+        cargoStats[o["貨物類別"]] = (cargoStats[o["貨物類別"]] || 0) + Number(o["運費收入_NTD"] || 0);
+      });
+
+      if (termChartInst) termChartInst.destroy();
+      termChartInst = new Chart(document.getElementById("termChart"), {
+        type: "bar",
+        data: {
+          labels: Object.keys(termStats),
+          datasets: [{ label: "平均通關耗時 (小時)", data: Object.values(termStats).map(v => (v.sum / v.cnt).toFixed(1)), backgroundColor: "#5bc0be" }]
+        },
+        options: { scales: { x: { ticks: { color: "#f8fafc" } }, y: { ticks: { color: "#94a3b8" } } }, plugins: { legend: { labels: { color: "#f8fafc" } } } }
+      });
+
+      if (cargoChartInst) cargoChartInst.destroy();
+      cargoChartInst = new Chart(document.getElementById("cargoChart"), {
+        type: "pie",
+        data: {
+          labels: Object.keys(cargoStats),
+          datasets: [{ data: Object.values(cargoStats), backgroundColor: ["#5bc0be", "#34d399", "#fbbf24", "#f87171", "#a78bfa"] }]
+        },
+        options: { plugins: { legend: { labels: { color: "#f8fafc" } } } }
+      });
+    }
+  </script>
+</body>
+</html>
